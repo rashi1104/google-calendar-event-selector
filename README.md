@@ -31,7 +31,7 @@ Googleカレンダー上で空白箇所をドラッグ選択して、日時範�
 
 1. このリポジトリをクローン:
    ```bash
-   git clone https://github.com/rasshii/google-calendar-event-selector.git
+   git clone https://github.com/rashi1104/google-calendar-event-selector.git
    cd google-calendar-event-selector
    ```
 
