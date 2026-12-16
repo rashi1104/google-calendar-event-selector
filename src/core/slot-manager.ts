@@ -1,24 +1,37 @@
 /**
  * タイムスロット管理
  *
- * 選択された時間スロットを管理し、UIとの連携を行います。
+ * 選択された時間スロットを管理し、リスナー (UI 等) に状態変更を通知します。
  * 主な責務：
  * - スロットの追加・削除・取得
  * - スロットの重複チェック
  * - 日時順のソート
  * - 表示範囲外のスロットのフィルタリング
- * - UI更新の管理
+ * - オブザーバーパターンによる状態変更通知
+ *
+ * 【Why core 層は ui 層を直接 import しない (Phase B での変更)】
+ * かつては core/slot-manager.ts から `@/ui/panel` の updateSlotList を直接呼んでいたが、
+ * core → ui の依存方向は layer 違反 (テスト性低下 / 循環依存リスク)。
+ * SelectionModeManager と同じ observer pattern で、UI 側がリスナーを登録する形に統一した。
  *
  * デバッグログは CONFIG.DEBUG_MODE によって制御されます。
  */
 
 import type { TimeSlot } from '@/types';
-import { updateSlotList } from '@/ui/panel';
 import { Debug } from '@/utils/debug';
+
+/**
+ * SlotManager のリスナー関数型
+ * スロット配列の変更時に呼ばれる
+ */
+export type SlotChangeListener = (slots: TimeSlot[]) => void;
 
 export class SlotManager {
   /** 選択された時間スロットの配列（日時順にソートされている） */
   private slots: TimeSlot[] = [];
+
+  /** スロット変更を監視するリスナー関数のセット */
+  private listeners: Set<SlotChangeListener> = new Set();
 
   /**
    * スロットを追加
@@ -50,7 +63,7 @@ export class SlotManager {
     });
     this.slots.push(slot);
     this.sortSlots();
-    updateSlotList(this.slots, this);
+    this.notifyListeners();
   }
 
   /**
@@ -72,7 +85,7 @@ export class SlotManager {
       slot.overlay.remove();
     }
     this.slots = this.slots.filter(s => s !== slot);
-    updateSlotList(this.slots, this);
+    this.notifyListeners();
   }
 
   /**
@@ -95,7 +108,7 @@ export class SlotManager {
       }
     });
     this.slots = [];
-    updateSlotList(this.slots, this);
+    this.notifyListeners();
   }
 
   /**
@@ -169,7 +182,7 @@ export class SlotManager {
     // 変更があった場合のみUIを更新
     if (initialCount !== this.slots.length) {
       Debug.log('SLOT', `✅ Removed ${initialCount - this.slots.length} out-of-view selections`);
-      updateSlotList(this.slots, this);
+      this.notifyListeners();
     } else {
       Debug.log('SLOT', 'ℹ️ No slots removed (all are in visible range)');
     }
@@ -225,6 +238,63 @@ export class SlotManager {
       Debug.error('SLOT', 'Error checking for duplicate slot:', error);
       return true; // エラー時は重複扱いにして追加を防ぐ
     }
+  }
+
+  /**
+   * スロット変更リスナーを登録
+   *
+   * スロットが追加・削除・クリア・フィルタリングされたときに呼び出される
+   * コールバック関数を登録します。リスナーは現在のスロット配列を引数として受け取ります。
+   *
+   * 典型的な使用例：
+   * - UI パネルのスロットリスト更新
+   * - 外部システムへの状態同期
+   *
+   * @param listener - スロット変更時に呼ばれるコールバック関数
+   *
+   * @example
+   * ```typescript
+   * slotManager.addListener((slots) => {
+   *   updateSlotList(slots, slotManager);
+   * });
+   * ```
+   */
+  addListener(listener: SlotChangeListener): void {
+    this.listeners.add(listener);
+  }
+
+  /**
+   * リスナーを削除
+   *
+   * 登録済みのリスナーを削除します。
+   * クリーンアップ時やコンポーネントのアンマウント時に使用します。
+   *
+   * @param listener - 削除するリスナー関数
+   */
+  removeListener(listener: SlotChangeListener): void {
+    this.listeners.delete(listener);
+  }
+
+  /**
+   * すべてのリスナーに通知
+   *
+   * 登録されているすべてのリスナー関数を呼び出し、現在のスロット配列を通知します。
+   * 各リスナーは個別に try-catch で保護されており、1 つのリスナーがエラーを起こしても
+   * 他のリスナーへの通知は継続されます (SelectionModeManager と同じパターン)。
+   *
+   * @private
+   */
+  private notifyListeners(): void {
+    Debug.log('SLOT', `📢 Notifying ${this.listeners.size} listener(s): slots=${this.slots.length}`);
+    let listenerIndex = 0;
+    this.listeners.forEach(listener => {
+      try {
+        listenerIndex++;
+        listener(this.slots);
+      } catch (error) {
+        Debug.error('SLOT', `❌ Listener #${listenerIndex} failed:`, error);
+      }
+    });
   }
 
   /**

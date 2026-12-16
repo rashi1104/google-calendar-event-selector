@@ -9,8 +9,6 @@
  * - Messages: 多言語対応のメッセージ定義
  */
 
-import type { SlotManager } from '@/core/slot-manager';
-
 /**
  * ロケール識別子
  * - 'ja': 日本語
@@ -167,18 +165,3 @@ export interface Messages {
  * Record<Locale, Messages>型で、各ロケールに対応するメッセージセットを保持
  */
 export type MessagesMap = Record<Locale, Messages>;
-
-/**
- * Windowオブジェクトの型拡張
- * 拡張機能が使用するグローバルプロパティの型定義
- */
-declare global {
-  interface Window {
-    /**
-     * SlotManagerのグローバルインスタンス
-     * UIパネルとコアロジック間の通信に使用
-     * @internal
-     */
-    __slotManager?: SlotManager;
-  }
-}
