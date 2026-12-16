@@ -336,7 +336,7 @@ MIT License
 
 ## 作者
 
-rasshii
+らし
 
 ## 貢献
 

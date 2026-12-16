@@ -32,7 +32,7 @@
  * - 選択モードOFF時は完全に通常動作
  * - ドラッグ選択の安定性が向上
  *
- * @author rasshii
+ * @author rashi
  * @version 2.0.0
  * @license MIT
  */
